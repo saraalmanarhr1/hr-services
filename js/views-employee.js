@@ -1,5 +1,5 @@
 import { APP } from "./config.js";
-import { t, getLang, setLang } from "./i18n.js";
+import { t, tl, getLang, setLang } from "./i18n.js";
 import { $, $$, esc, icon, loading, empty, toast, fileSize, avatar } from "./ui.js";
 import { getTypes, typeDef, isOpen, ticketRow } from "./shared.js";
 import { prepareFiles } from "./files.js";
@@ -73,7 +73,7 @@ function fieldHtml(f) {
   let ctrl;
   if (f.type === "select") ctrl = `<select class="select" id="${id}" name="${f.key}" ${f.req ? "required" : ""}><option value="" disabled selected></option>${f.options.map((o) => `<option value="${o}">${esc(t("opt." + o))}</option>`).join("")}</select>`;
   else if (f.type === "textarea") ctrl = `<textarea class="textarea" id="${id}" name="${f.key}" ${f.req ? "required" : ""}></textarea>`;
-  else ctrl = `<input class="input" id="${id}" name="${f.key}" type="${f.type === "number" ? "number" : "text"}" ${f.type === "number" ? 'inputmode="numeric" min="0"' : ""} ${f.req ? "required" : ""} autocomplete="off">`;
+  else ctrl = `<input class="input" id="${id}" name="${f.key}" type="${f.type === "number" ? "number" : f.type === "date" ? "date" : "text"}" ${f.type === "number" ? 'inputmode="numeric" min="0"' : ""} ${f.req ? "required" : ""} autocomplete="off">`;
   return `<div class="field" data-field>${lbl}${ctrl}</div>`;
 }
 
@@ -161,7 +161,8 @@ export async function newRequest(root, ctx, params) {
     const btn = $("#submit"); btn.disabled = true; btn.innerHTML = `<span class="spinner" style="width:16px;height:16px;border-width:2px;border-color:rgb(255 255 255 / .4);border-top-color:#fff"></span>${esc(t("new.sending"))}`;
     try {
       const res = await store.createTicket({
-        type: ty.key, subject: form.elements.subject.value.trim(), fields, details: form.elements.details.value.trim(),
+        type: ty.key, typeName: { ar: tl("ar", "type." + ty.key), en: tl("en", "type." + ty.key) },
+        subject: form.elements.subject.value.trim(), fields, details: form.elements.details.value.trim(),
         priority: state.priority, confidential: !!$("#f_conf")?.checked, needsApproval: !!ty.approval,
       }, state.files);
       ctx.invalidate();

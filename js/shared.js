@@ -1,17 +1,44 @@
 import { REQUEST_TYPES, OPEN_STATUSES } from "./config.js";
-import { t } from "./i18n.js";
+import { t, addStrings } from "./i18n.js";
 import { esc, icon, statusBadge, prioBadge, relTime, avatar } from "./ui.js";
+
+// ===== أنواع الطلبات المضافة من الإعدادات =====
+let CUSTOM = [];
+// تحويل النوع المضاف لنفس شكل الأنواع الأساسية
+const normalize = (c) => ({
+  key: c.key, icon: c.icon || "file-text", custom: true, deleted: !!c.deleted,
+  approval: !!c.approval, confidential: !!c.confidential, enabled: c.enabled !== false && !c.deleted,
+  fields: (c.fields || []).map((f) => ({ key: f.key, type: f.type, req: !!f.req, options: (f.options || []).map((o) => o.key) })),
+});
+export function registerCustomTypes(list = []) {
+  CUSTOM = list.map(normalize);
+  const ar = {}, en = {};
+  for (const c of list) {
+    ar["type." + c.key] = c.nameAr; en["type." + c.key] = c.nameEn || c.nameAr;
+    ar["typeDesc." + c.key] = c.descAr || ""; en["typeDesc." + c.key] = c.descEn || c.descAr || "";
+    for (const f of c.fields || []) {
+      ar["f." + f.key] = f.labelAr; en["f." + f.key] = f.labelEn || f.labelAr;
+      for (const o of f.options || []) { ar["opt." + o.key] = o.ar; en["opt." + o.key] = o.en || o.ar; }
+    }
+  }
+  addStrings({ ar, en });
+}
+// كل الأنواع (للفلاتر والإحصائيات) بما فيها المحذوفة عشان الطلبات القديمة
+export const allTypes = () => [...REQUEST_TYPES, ...CUSTOM];
 
 export async function getTypes(store) {
   let s = {};
-  try { s = (await store.settings()).types || {}; } catch (e) { console.warn(e); }
-  return REQUEST_TYPES.map((ty) => ({
-    ...ty,
-    enabled: s[ty.key]?.enabled ?? true,
-    approval: s[ty.key]?.approval ?? !!ty.approval,
-  }));
+  try {
+    const all = await store.settings();
+    s = all.types || {};
+    registerCustomTypes(all.customTypes || []);
+  } catch (e) { console.warn(e); }
+  return [
+    ...REQUEST_TYPES.map((ty) => ({ ...ty, enabled: s[ty.key]?.enabled ?? true, approval: s[ty.key]?.approval ?? !!ty.approval })),
+    ...CUSTOM.filter((c) => !c.deleted),
+  ];
 }
-export const typeDef = (key) => REQUEST_TYPES.find((x) => x.key === key) || REQUEST_TYPES[REQUEST_TYPES.length - 1];
+export const typeDef = (key) => REQUEST_TYPES.find((x) => x.key === key) || CUSTOM.find((x) => x.key === key) || REQUEST_TYPES[REQUEST_TYPES.length - 1];
 export const typeIcon = (key) => typeDef(key).icon;
 export const isOpen = (tk) => OPEN_STATUSES.includes(tk.status);
 

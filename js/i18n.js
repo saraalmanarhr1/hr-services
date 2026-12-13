@@ -91,6 +91,16 @@ const DICT = {
     "set.scriptUrl": "رابط السكربت", "set.types": "أنواع الطلبات", "set.typesLead": "أوقف أي نوع ما تبون الموظفين يرفعونه، وحدد الأنواع اللي تحتاج اعتماد المدير.",
     "set.enabled": "متاح", "set.needsApproval": "يحتاج اعتماد", "set.save": "حفظ الإعدادات", "set.saved": "تم الحفظ",
     "set.mailOk": "التنبيهات مفعّلة", "set.mailOff": "التنبيهات غير مفعّلة بعد",
+    "set.saveUrl": "حفظ الرابط", "set.addType": "إضافة نوع طلب", "set.newType": "نوع طلب جديد", "set.editType": "تعديل نوع الطلب",
+    "set.custom": "مُضاف", "set.nameAr": "اسم الطلب بالعربي", "set.nameEn": "اسم الطلب بالإنجليزي", "set.desc": "وصف مختصر",
+    "set.descPh": "يظهر تحت اسم الطلب للموظف", "set.icon": "الأيقونة", "set.allowConf": "يسمح بالطلب السري",
+    "set.fields": "حقول إضافية", "set.fieldsHint": "العنوان والتفاصيل والأولوية والمرفقات موجودة تلقائياً في كل طلب. أضف هنا أي معلومة إضافية تحتاجها من الموظف.",
+    "set.addField": "إضافة حقل", "set.fieldLabel": "اسم الحقل", "set.fieldLabelEn": "بالإنجليزي", "set.fieldType": "نوع الحقل", "set.required": "إلزامي",
+    "set.options": "الخيارات، افصل بينها بفاصلة", "set.optionsPh": "مثال: صباحي، مسائي", "set.saveType": "حفظ نوع الطلب",
+    "set.edit": "تعديل", "set.delete": "حذف", "set.confirmDelete": "حذف نوع الطلب \"{name}\"؟ الطلبات السابقة من هذا النوع تبقى محفوظة.",
+    "set.typeSaved": "تم حفظ نوع الطلب، وصار يظهر للموظفين", "set.typeDeleted": "تم حذف نوع الطلب", "set.noFields": "ما فيه حقول إضافية، الطلب بيكون بالعنوان والتفاصيل فقط.",
+    "set.optionsRequired": "أضف خيار واحد على الأقل", "set.optional": "اختياري",
+    "ft.text": "نص قصير", "ft.number": "رقم", "ft.date": "تاريخ", "ft.select": "قائمة اختيارات", "ft.textarea": "نص طويل",
     "profile.title": "ملفي", "profile.lead": "بياناتك تساعد الموارد البشرية تنجز طلباتك أسرع.",
     "profile.name": "الاسم", "profile.email": "إيميل الدخول", "profile.jobTitle": "المسمى الوظيفي", "profile.dept": "القسم",
     "profile.phone": "رقم الجوال", "profile.empNo": "الرقم الوظيفي", "profile.save": "حفظ", "profile.saved": "تم حفظ بياناتك",
@@ -195,6 +205,16 @@ const DICT = {
     "set.scriptUrl": "Script URL", "set.types": "Request types", "set.typesLead": "Turn off types employees shouldn't submit, and choose which need manager approval.",
     "set.enabled": "Enabled", "set.needsApproval": "Needs approval", "set.save": "Save settings", "set.saved": "Saved",
     "set.mailOk": "Notifications are on", "set.mailOff": "Notifications aren't set up yet",
+    "set.saveUrl": "Save URL", "set.addType": "Add request type", "set.newType": "New request type", "set.editType": "Edit request type",
+    "set.custom": "Added", "set.nameAr": "Name in Arabic", "set.nameEn": "Name in English", "set.desc": "Short description",
+    "set.descPh": "Shown under the request name", "set.icon": "Icon", "set.allowConf": "Allow confidential",
+    "set.fields": "Extra fields", "set.fieldsHint": "Title, details, priority and attachments are always included. Add any extra information you need from the employee.",
+    "set.addField": "Add field", "set.fieldLabel": "Field name", "set.fieldLabelEn": "In English", "set.fieldType": "Field type", "set.required": "Required",
+    "set.options": "Options, separated by commas", "set.optionsPh": "e.g. Morning, Evening", "set.saveType": "Save request type",
+    "set.edit": "Edit", "set.delete": "Delete", "set.confirmDelete": "Delete request type \"{name}\"? Past requests of this type are kept.",
+    "set.typeSaved": "Request type saved and now visible to employees", "set.typeDeleted": "Request type deleted", "set.noFields": "No extra fields; the request will have a title and details only.",
+    "set.optionsRequired": "Add at least one option", "set.optional": "optional",
+    "ft.text": "Short text", "ft.number": "Number", "ft.date": "Date", "ft.select": "Dropdown", "ft.textarea": "Long text",
     "profile.title": "Profile", "profile.lead": "Your details help HR complete your requests faster.",
     "profile.name": "Name", "profile.email": "Sign-in email", "profile.jobTitle": "Job title", "profile.dept": "Department",
     "profile.phone": "Mobile", "profile.empNo": "Employee no.", "profile.save": "Save", "profile.saved": "Your details were saved",
@@ -224,6 +244,11 @@ export function applyLang() {
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   document.title = `${t("app.name")} | ${t("app.branch")}`;
 }
+// نصوص تُضاف وقت التشغيل (أسماء أنواع الطلبات اللي تضيفها الموارد البشرية)
+export function addStrings(map) {
+  for (const l of Object.keys(map)) if (DICT[l]) Object.assign(DICT[l], map[l]);
+}
+export function tl(l, key) { return (DICT[l] && DICT[l][key]) ?? DICT.ar[key] ?? key; }
 export function t(key, vars) {
   let s = (DICT[lang] && DICT[lang][key]) ?? DICT.ar[key] ?? key;
   if (vars) for (const k in vars) s = s.split(`{${k}}`).join(vars[k]);

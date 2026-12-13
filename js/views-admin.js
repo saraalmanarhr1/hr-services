@@ -1,7 +1,7 @@
 import { APP, REQUEST_TYPES, STATUSES, PRIORITIES, ROLES } from "./config.js";
 import { t, getLang } from "./i18n.js";
 import { $, $$, esc, icon, loading, empty, toast, statusBadge, prioBadge, relTime, fmtDate, avatar, daysSince } from "./ui.js";
-import { isOpen, ticketRow, exportCsv, getTypes } from "./shared.js";
+import { isOpen, ticketRow, exportCsv, getTypes, allTypes } from "./shared.js";
 
 const PRIO_W = { urgent: 0, high: 1, normal: 2 };
 const isOverdue = (x) => isOpen(x) && x.status !== "waiting_employee" && daysSince(x.createdAt) >= APP.overdueDays;
@@ -29,7 +29,7 @@ export async function dashboard(root, ctx) {
     .sort((a, b) => (PRIO_W[a.priority] ?? 2) - (PRIO_W[b.priority] ?? 2) || a.createdAt - b.createdAt);
 
   // حسب النوع
-  const byType = REQUEST_TYPES.map((ty) => ({ key: ty.key, n: list.filter((x) => x.type === ty.key).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
+  const byType = allTypes().map((ty) => ({ key: ty.key, n: list.filter((x) => x.type === ty.key).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
   const maxT = Math.max(1, ...byType.map((x) => x.n));
   // آخر 14 يوم
   const days = [];
@@ -91,7 +91,7 @@ export async function tickets(root, ctx, params) {
     <section class="panel clip">
       <div class="toolbar">
         <div class="input-icon">${icon("search")}<input class="input" id="q" type="search" placeholder="${esc(t("list.search"))}" aria-label="${esc(t("list.search"))}"></div>
-        <select class="select" id="ty" aria-label="${esc(t("col.type"))}"><option value="">${esc(t("list.allTypes"))}</option>${REQUEST_TYPES.map((x) => `<option value="${x.key}">${esc(t("type." + x.key))}</option>`).join("")}</select>
+        <select class="select" id="ty" aria-label="${esc(t("col.type"))}"><option value="">${esc(t("list.allTypes"))}</option>${allTypes().map((x) => `<option value="${x.key}">${esc(t("type." + x.key))}</option>`).join("")}</select>
         <select class="select" id="pr" aria-label="${esc(t("col.priority"))}"><option value="">${esc(t("list.allPrio"))}</option>${PRIORITIES.map((p) => `<option value="${p}">${esc(t("prio." + p))}</option>`).join("")}</select>
       </div>
       <div class="filters" id="chips"></div>
@@ -202,41 +202,201 @@ export async function people(root, ctx) {
 }
 
 // ===== الإعدادات =====
+const ICONS = ["file-text", "wallet", "stamp", "user-pen", "help", "alert", "mail", "clock", "shield", "users", "note", "image", "check-circle", "grid", "globe", "dots"];
+const FTYPES = ["text", "number", "date", "select", "textarea"];
+const rid = (p) => p + Math.random().toString(36).slice(2, 9);
+const splitOptions = (s) => String(s || "").split(/[,،\n]/).map((x) => x.trim()).filter(Boolean);
+
 export async function settings(root, ctx) {
   const { store } = ctx;
   root.innerHTML = loading();
-  const s = await store.settings(true);
-  const types = await getTypes(store);
-  const on = !!(s.scriptUrl || APP.scriptUrl);
-  root.innerHTML = `
-    <div class="page-head"><div><h1>${esc(t("set.title"))}</h1></div></div>
-    <form id="sf" class="stack form-wrap">
-      <section class="panel">
-        <div class="panel-head"><h2>${esc(t("set.mail"))}</h2><span class="mail-state ${on ? "on" : "off"}">${icon(on ? "check-circle" : "alert")}${esc(t(on ? "set.mailOk" : "set.mailOff"))}</span></div>
-        <div class="panel-body" style="display:grid;gap:12px">
-          <p class="muted small">${esc(t("set.mailLead"))}</p>
-          <div class="field"><label for="url">${esc(t("set.scriptUrl"))}</label><input class="input" id="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(s.scriptUrl || "")}"></div>
+  let s = await store.settings(true);
+  await getTypes(store);
+  let builtin = structuredClone(s.types || {});
+  let custom = structuredClone(s.customTypes || []);
+  let urlVal = s.scriptUrl || "";
+  let editing = null; // نسخة النوع اللي ينضاف أو ينعدل
+
+  const persist = async (patch, msg) => {
+    try {
+      await store.saveSettings(patch);
+      s = await store.settings(true);
+      await getTypes(store); // تحديث أسماء الأنواع في كل الصفحات
+      if (msg) toast(msg);
+      return true;
+    } catch (err) { console.error(err); toast(t("common.permission"), "err"); return false; }
+  };
+
+  const rows = () => [
+    ...REQUEST_TYPES.map((ty) => ({ key: ty.key, icon: ty.icon, custom: false, enabled: builtin[ty.key]?.enabled ?? true, approval: builtin[ty.key]?.approval ?? !!ty.approval })),
+    ...custom.filter((c) => !c.deleted).map((c) => ({ key: c.key, icon: c.icon || "file-text", custom: true, enabled: c.enabled !== false, approval: !!c.approval })),
+  ];
+
+  const fieldRow = (f, i) => `
+    <div class="fe" data-i="${i}">
+      <div class="fe-main">
+        <input class="input" data-k="labelAr" placeholder="${esc(t("set.fieldLabel"))}" aria-label="${esc(t("set.fieldLabel"))}" value="${esc(f.labelAr || "")}" maxlength="60">
+        <input class="input" data-k="labelEn" dir="ltr" placeholder="${esc(t("set.fieldLabelEn"))}" aria-label="${esc(t("set.fieldLabelEn"))}" value="${esc(f.labelEn || "")}" maxlength="60">
+        <select class="select" data-k="type" aria-label="${esc(t("set.fieldType"))}">${FTYPES.map((x) => `<option value="${x}" ${x === f.type ? "selected" : ""}>${esc(t("ft." + x))}</option>`).join("")}</select>
+        <label class="switch"><input type="checkbox" data-k="req" ${f.req ? "checked" : ""}><span>${esc(t("set.required"))}</span></label>
+        <button type="button" class="btn-icon" data-rmf="${i}" aria-label="${esc(t("common.remove"))}" title="${esc(t("common.remove"))}">${icon("trash")}</button>
+      </div>
+      ${f.type === "select" ? `<input class="input" data-k="optionsText" placeholder="${esc(t("set.optionsPh"))}" aria-label="${esc(t("set.options"))}" value="${esc(f.optionsText ?? (f.options || []).map((o) => o.ar).join("، "))}">
+        <span class="hint">${esc(t("set.options"))}</span>` : ""}
+    </div>`;
+
+  const editorHtml = () => {
+    const e = editing;
+    return `<section class="panel" id="editor">
+      <div class="panel-head"><h2>${esc(t(e._new ? "set.newType" : "set.editType"))}</h2></div>
+      <div class="form-body">
+        <div class="form-row">
+          <div class="field"><label class="req" for="e_nameAr">${esc(t("set.nameAr"))}</label><input class="input" id="e_nameAr" maxlength="60" value="${esc(e.nameAr || "")}"></div>
+          <div class="field"><label for="e_nameEn">${esc(t("set.nameEn"))} <span class="muted small">(${esc(t("set.optional"))})</span></label><input class="input" id="e_nameEn" dir="ltr" maxlength="60" value="${esc(e.nameEn || "")}"></div>
         </div>
-      </section>
-      <section class="panel">
-        <div class="panel-head"><h2>${esc(t("set.types"))}</h2></div>
-        <div class="panel-body"><p class="muted small" style="margin-bottom:8px">${esc(t("set.typesLead"))}</p>
-          <div class="types-set">${types.map((ty) => `<div class="r">
-            <span class="nm"><span class="ti">${icon(ty.icon)}</span>${esc(t("type." + ty.key))}</span>
-            <label class="switch"><input type="checkbox" data-en="${ty.key}" ${ty.enabled ? "checked" : ""}><span>${esc(t("set.enabled"))}</span></label>
-            <label class="switch"><input type="checkbox" data-ap="${ty.key}" ${ty.approval ? "checked" : ""}><span>${esc(t("set.needsApproval"))}</span></label>
-          </div>`).join("")}</div>
+        <div class="field"><label for="e_desc">${esc(t("set.desc"))} <span class="muted small">(${esc(t("set.optional"))})</span></label><input class="input" id="e_desc" maxlength="90" placeholder="${esc(t("set.descPh"))}" value="${esc(e.descAr || "")}"></div>
+        <div class="field"><span class="label">${esc(t("set.icon"))}</span>
+          <div class="icon-pick" role="radiogroup" aria-label="${esc(t("set.icon"))}">${ICONS.map((i) => `<button type="button" role="radio" aria-checked="${i === e.icon}" class="${i === e.icon ? "on" : ""}" data-icon="${i}" aria-label="${i}">${icon(i)}</button>`).join("")}</div></div>
+        <div class="switch-row">
+          <label class="switch"><input type="checkbox" id="e_ap" ${e.approval ? "checked" : ""}><span>${esc(t("set.needsApproval"))}</span></label>
+          <label class="switch"><input type="checkbox" id="e_conf" ${e.confidential ? "checked" : ""}><span>${esc(t("set.allowConf"))}</span></label>
         </div>
-      </section>
-      <div><button class="btn btn-primary" type="submit">${esc(t("set.save"))}</button></div>
-    </form>`;
-  $("#sf").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const url = $("#url").value.trim();
-    if (url && !/^https:\/\/script\.google\.com\//.test(url)) { $("#url").classList.add("invalid"); $("#url").focus(); return; }
-    const typesCfg = {};
-    for (const ty of REQUEST_TYPES) typesCfg[ty.key] = { enabled: $(`[data-en=${ty.key}]`).checked, approval: $(`[data-ap=${ty.key}]`).checked };
-    try { await store.saveSettings({ scriptUrl: url, types: typesCfg }); toast(t("set.saved")); settings(root, ctx); }
-    catch (err) { console.error(err); toast(t("common.permission"), "err"); }
-  });
+        <div class="field"><span class="label">${esc(t("set.fields"))}</span><p class="hint">${esc(t("set.fieldsHint"))}</p>
+          <div class="fields-ed">${e.fields.length ? e.fields.map(fieldRow).join("") : `<p class="muted small">${esc(t("set.noFields"))}</p>`}</div>
+          <div><button type="button" class="btn btn-soft btn-sm" id="e_addField" ${e.fields.length >= 10 ? "disabled" : ""}>${icon("plus")}${esc(t("set.addField"))}</button></div>
+        </div>
+      </div>
+      <div class="form-foot"><button type="button" class="btn btn-ghost" id="e_cancel">${esc(t("common.cancel"))}</button><button type="button" class="btn btn-primary" id="e_save">${esc(t("set.saveType"))}</button></div>
+    </section>`;
+  };
+
+  // قراءة قيم المحرر قبل أي إعادة رسم
+  const sync = () => {
+    if (!editing || !$("#editor", root)) return;
+    editing.nameAr = $("#e_nameAr", root).value.trim();
+    editing.nameEn = $("#e_nameEn", root).value.trim();
+    editing.descAr = $("#e_desc", root).value.trim();
+    editing.approval = $("#e_ap", root).checked;
+    editing.confidential = $("#e_conf", root).checked;
+    $$(".fe", root).forEach((row) => {
+      const f = editing.fields[+row.dataset.i];
+      f.labelAr = $("[data-k=labelAr]", row).value.trim();
+      f.labelEn = $("[data-k=labelEn]", row).value.trim();
+      f.type = $("[data-k=type]", row).value;
+      f.req = $("[data-k=req]", row).checked;
+      const o = $("[data-k=optionsText]", row);
+      if (o) f.optionsText = o.value;
+    });
+  };
+
+  const draw = () => {
+    const on = !!(urlVal || APP.scriptUrl);
+    root.innerHTML = `
+      <div class="page-head"><div><h1>${esc(t("set.title"))}</h1></div></div>
+      <div class="stack form-wrap">
+        <section class="panel">
+          <div class="panel-head"><h2>${esc(t("set.types"))}</h2>${editing ? "" : `<button type="button" class="btn btn-primary btn-sm" id="addType">${icon("plus")}${esc(t("set.addType"))}</button>`}</div>
+          <div class="panel-body"><p class="muted small" style="margin-bottom:8px">${esc(t("set.typesLead"))}</p>
+            <div class="types-set">${rows().map((r) => `<div class="r">
+              <span class="nm"><span class="ti">${icon(r.icon)}</span><span>${esc(t("type." + r.key))}</span>${r.custom ? `<span class="tag">${esc(t("set.custom"))}</span>` : ""}</span>
+              <label class="switch"><input type="checkbox" data-en="${r.key}" ${r.enabled ? "checked" : ""}><span>${esc(t("set.enabled"))}</span></label>
+              <label class="switch"><input type="checkbox" data-ap="${r.key}" ${r.approval ? "checked" : ""}><span>${esc(t("set.needsApproval"))}</span></label>
+              ${r.custom ? `<span class="row-acts">
+                <button type="button" class="btn-icon" data-edit="${r.key}" aria-label="${esc(t("set.edit"))}" title="${esc(t("set.edit"))}">${icon("note")}</button>
+                <button type="button" class="btn-icon" data-del="${r.key}" aria-label="${esc(t("set.delete"))}" title="${esc(t("set.delete"))}">${icon("trash")}</button></span>` : ""}
+            </div>`).join("")}</div>
+          </div>
+        </section>
+        ${editing ? editorHtml() : ""}
+        <form class="panel" id="mailForm">
+          <div class="panel-head"><h2>${esc(t("set.mail"))}</h2><span class="mail-state ${on ? "on" : "off"}">${icon(on ? "check-circle" : "alert")}${esc(t(on ? "set.mailOk" : "set.mailOff"))}</span></div>
+          <div class="panel-body" style="display:grid;gap:12px">
+            <p class="muted small">${esc(t("set.mailLead"))}</p>
+            <div class="field"><label for="url">${esc(t("set.scriptUrl"))}</label><input class="input" id="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(urlVal)}"></div>
+            <div><button class="btn btn-ghost" type="submit">${esc(t("set.saveUrl"))}</button></div>
+          </div>
+        </form>
+      </div>`;
+    bind();
+  };
+
+  const bind = () => {
+    $("#url", root).addEventListener("input", (e) => { urlVal = e.target.value; });
+    $("#mailForm", root).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const url = urlVal.trim();
+      if (url && !/^https:\/\/script\.google\.com\//.test(url)) { $("#url", root).classList.add("invalid"); $("#url", root).focus(); return; }
+      if (await persist({ scriptUrl: url }, t("set.saved"))) { sync(); draw(); }
+    });
+
+    // تشغيل/إيقاف الأنواع والاعتماد: يتحفظ مباشرة
+    $$("[data-en],[data-ap]", root).forEach((cb) => cb.addEventListener("change", async () => {
+      const key = cb.dataset.en || cb.dataset.ap;
+      const en = $(`[data-en="${key}"]`, root).checked, ap = $(`[data-ap="${key}"]`, root).checked;
+      const c = custom.find((x) => x.key === key);
+      if (c) { c.enabled = en; c.approval = ap; await persist({ customTypes: custom }, t("set.saved")); }
+      else { builtin[key] = { enabled: en, approval: ap }; await persist({ types: builtin }, t("set.saved")); }
+    }));
+
+    const addBtn = $("#addType", root);
+    addBtn && addBtn.addEventListener("click", () => {
+      editing = { _new: true, key: rid("c_"), nameAr: "", nameEn: "", descAr: "", icon: "file-text", approval: false, confidential: false, enabled: true, fields: [] };
+      draw(); $("#editor", root).scrollIntoView({ behavior: "smooth", block: "start" }); $("#e_nameAr", root).focus();
+    });
+    $$("[data-edit]", root).forEach((b) => b.addEventListener("click", () => {
+      editing = structuredClone(custom.find((x) => x.key === b.dataset.edit));
+      editing.fields = editing.fields || [];
+      draw(); $("#editor", root).scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+    $$("[data-del]", root).forEach((b) => b.addEventListener("click", async () => {
+      const c = custom.find((x) => x.key === b.dataset.del);
+      if (!c || !confirm(t("set.confirmDelete", { name: c.nameAr }))) return;
+      c.deleted = true; c.enabled = false; // نخليه محفوظ عشان الطلبات القديمة تعرض اسمه
+      if (await persist({ customTypes: custom }, t("set.typeDeleted"))) { if (editing && editing.key === c.key) editing = null; draw(); }
+    }));
+
+    if (!editing) return;
+    $$("[data-icon]", root).forEach((b) => b.addEventListener("click", () => {
+      editing.icon = b.dataset.icon;
+      $$("[data-icon]", root).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+    }));
+    $("#e_addField", root).addEventListener("click", () => {
+      sync(); editing.fields.push({ key: rid("x"), labelAr: "", labelEn: "", type: "text", req: false, options: [] });
+      draw(); const last = $$(".fe", root).pop(); last && $("[data-k=labelAr]", last).focus();
+    });
+    $$("[data-rmf]", root).forEach((b) => b.addEventListener("click", () => { sync(); editing.fields.splice(+b.dataset.rmf, 1); draw(); }));
+    $$(".fe [data-k=type]", root).forEach((sel) => sel.addEventListener("change", () => { sync(); draw(); }));
+    $("#e_cancel", root).addEventListener("click", () => { editing = null; draw(); });
+    $("#e_save", root).addEventListener("click", async () => {
+      sync();
+      $$(".invalid", root).forEach((x) => x.classList.remove("invalid"));
+      let bad = null;
+      const mark = (el) => { el.classList.add("invalid"); bad ||= el; };
+      if (!editing.nameAr) mark($("#e_nameAr", root));
+      $$(".fe", root).forEach((row) => {
+        const f = editing.fields[+row.dataset.i];
+        if (!f.labelAr) mark($("[data-k=labelAr]", row));
+        if (f.type === "select" && !splitOptions(f.optionsText ?? (f.options || []).map((o) => o.ar).join(",")).length) { mark($("[data-k=optionsText]", row)); toast(t("set.optionsRequired"), "err"); }
+      });
+      if (bad) { bad.focus(); return; }
+      const clean = {
+        key: editing.key, nameAr: editing.nameAr, nameEn: editing.nameEn, descAr: editing.descAr, icon: editing.icon,
+        approval: editing.approval, confidential: editing.confidential, enabled: editing.enabled !== false,
+        fields: editing.fields.map((f) => {
+          const old = f.options || [];
+          const opts = f.type === "select"
+            ? splitOptions(f.optionsText ?? old.map((o) => o.ar).join(",")).map((txt) => old.find((o) => o.ar === txt) || { key: f.key + "_" + rid(""), ar: txt })
+            : [];
+          return { key: f.key, labelAr: f.labelAr, labelEn: f.labelEn, type: f.type, req: f.req, options: opts };
+        }),
+      };
+      const i = custom.findIndex((x) => x.key === clean.key);
+      if (i >= 0) custom[i] = clean; else custom.push(clean);
+      const btn = $("#e_save", root); btn.disabled = true;
+      if (await persist({ customTypes: custom }, t("set.typeSaved"))) { editing = null; draw(); }
+      else btn.disabled = false;
+    });
+  };
+
+  draw();
 }

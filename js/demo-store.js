@@ -94,7 +94,7 @@ export function create(roleParam) {
     async createTicket(input, fs = []) {
       seq++;
       const status = input.needsApproval ? "pending_approval" : "new";
-      const t = { id: "t" + seq, number: `HR-2026-${String(seq).padStart(4, "0")}`, seq, type: input.type, subject: input.subject, details: input.details, fields: input.fields, priority: input.priority, status, confidential: !!input.confidential, approval: input.needsApproval ? { required: true, state: "pending" } : null, uid: me.uid, employee: emp(me), fileCount: fs.length, lastActor: "employee", createdAt: Date.now(), updatedAt: Date.now() };
+      const t = { id: "t" + seq, number: `HR-2026-${String(seq).padStart(4, "0")}`, seq, type: input.type, typeName: input.typeName || null, subject: input.subject, details: input.details, fields: input.fields, priority: input.priority, status, confidential: !!input.confidential, approval: input.needsApproval ? { required: true, state: "pending" } : null, uid: me.uid, employee: emp(me), fileCount: fs.length, lastActor: "employee", createdAt: Date.now(), updatedAt: Date.now() };
       tickets.push(t);
       updates[t.id] = [{ id: t.id + "-c", kind: "created", text: "", internal: false, from: null, to: status, files: [], by: by(me), at: Date.now() }];
       store(fs, t.id, false);

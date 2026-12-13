@@ -200,7 +200,7 @@ export function create() {
         if (c.exists()) tx.update(cRef, { seq }); else tx.set(cRef, { seq });
         number = `${APP.numberPrefix}-${year}-${String(seq).padStart(4, "0")}`;
         tx.set(tRef, {
-          number, seq, type: input.type, subject: input.subject, fields: input.fields || {}, details: input.details || "",
+          number, seq, type: input.type, typeName: input.typeName || null, subject: input.subject, fields: input.fields || {}, details: input.details || "",
           priority: input.priority || "normal", status, confidential: !!input.confidential,
           approval: input.needsApproval ? { required: true, state: "pending" } : null,
           uid: session.uid,

@@ -59,7 +59,8 @@ function handle_(p) {
   const emp = t.employee || {};
   const employeeEmail = (emp.notifyEmail && emp.notifyEmail.endsWith('@' + CONFIG.NOTIFY_DOMAIN))
     ? emp.notifyEmail : (emp.username ? emp.username + '@' + CONFIG.NOTIFY_DOMAIN : '');
-  const typeName = TYPES[t.type] || t.type;
+  // الأنواع المضافة من الإعدادات: اسمها محفوظ داخل الطلب نفسه
+  const typeName = TYPES[t.type] || (t.typeName && t.typeName.ar) || t.type;
 
   let to = [], subject = '', title = '', intro = '', message = '';
   if (p.event === 'created') {

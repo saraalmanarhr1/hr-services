@@ -417,6 +417,20 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .types-set .r:first-child { border-top: 0; }
 .types-set .r .nm { flex: 1; display: flex; gap: 12px; align-items: center; min-width: 180px; font-weight: 500; }
 .types-set .ti { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary-ink); }
+.types-set .nm .tag { margin-inline-start: 2px; }
+.row-acts { display: inline-flex; gap: 2px; }
+.row-acts .btn-icon { width: 36px; min-height: 36px; }
+.row-acts .btn-icon:last-child:hover { color: var(--c-rejected); background: var(--s-rejected); }
+.icon-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.icon-pick button { width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text-2); display: grid; place-items: center; cursor: pointer; transition: all .15s; }
+.icon-pick button:hover { border-color: var(--primary); color: var(--primary-ink); }
+.icon-pick button.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-ink); box-shadow: 0 0 0 2px var(--primary-soft); }
+.switch-row { display: flex; gap: 22px; flex-wrap: wrap; }
+.fields-ed { display: grid; gap: 10px; margin: 6px 0 10px; }
+.fe { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.fe-main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(130px, 0.9fr) auto auto; gap: 8px; align-items: center; }
+.fe .input, .fe .select { min-height: 40px; background-color: var(--surface); }
+.fe .btn-icon:hover { color: var(--c-rejected); background: var(--s-rejected); }
 .mail-state { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; font-size: 0.88rem; }
 .mail-state.on { color: var(--c-done); }
 .mail-state.off { color: var(--c-approval); }
@@ -471,6 +485,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
   .strip a:nth-child(-n+2) { border-top: 0; }
   .strip strong { font-size: 1.35rem; }
   .grant { grid-template-columns: minmax(0, 1fr); }
+  .fe-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .fe-main .select { grid-column: 1 / -1; }
+  .types-set .r { gap: 10px 14px; }
   .steps { padding: 18px 8px 14px; }
   .step { font-size: 0.72rem; }
   .composer-bar .select { flex: 1 1 100%; }

@@ -1,8 +1,9 @@
 import { applyLang, t, setLang, getLang } from "./i18n.js";
-import { $, $$, esc, icon, avatar, errorBox } from "./ui.js";
+import { $, $$, esc, icon, avatar, errorBox, loading } from "./ui.js";
 import * as EV from "./views-employee.js";
 import * as TV from "./views-ticket.js";
 import * as AV from "./views-admin.js";
+import { getTypes } from "./shared.js";
 
 applyLang();
 
@@ -109,6 +110,8 @@ function renderShell() {
   $$("[data-act=lang]").forEach((b) => b.addEventListener("click", () => { setLang(getLang() === "ar" ? "en" : "ar"); renderShell(); route(); }));
   $$("[data-act=signout]").forEach((b) => b.addEventListener("click", () => store.signOut()));
   if (store.isStaff()) ctx.tickets().catch(() => {});
+  // تحميل أنواع الطلبات المضافة (بالتوازي مع الطلبات)
+  ctx.typesReady = getTypes(store).catch(() => {});
 }
 
 function updateBadges(list) {
@@ -130,10 +133,10 @@ export async function route() {
   $$("[data-r]").forEach((a) => a.classList.toggle("on", a.dataset.r === name || (name === "t" && a.dataset.r === (staff ? "tickets" : "mine"))));
   const root = $("#view");
   if (!root) return;
-  root.innerHTML = "";
+  root.innerHTML = loading();
   root.classList.remove("fade-in"); void root.offsetWidth; root.classList.add("fade-in");
   window.scrollTo(0, 0);
-  try { await ROUTES[name].view(root, ctx, parts.slice(1)); }
+  try { await ctx.typesReady; await ROUTES[name].view(root, ctx, parts.slice(1)); }
   catch (e) { root.innerHTML = errorBox(e); }
 }
 
