@@ -1,0 +1,121 @@
+rules_version = '2';
+// قواعد حماية قاعدة البيانات — تُلصق في Firebase Console > Firestore Database > Rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===== دوال مساعدة =====
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('^[a-z0-9._%+-]+@as[.](sch|edu)[.]sa$');
+    }
+    function uname() { return request.auth.token.email.lower().split('@')[0]; }
+    function isOwner() { return signedIn() && uname() == 'sbalsulami'; }
+    function roleIs(r) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/roles/$(uname()))
+        && get(/databases/$(database)/documents/roles/$(uname())).data.role == r;
+    }
+    function isHR() { return isOwner() || roleIs('hr'); }
+    function isManager() { return roleIs('manager'); }
+    function isStaff() { return isHR() || isManager(); }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function tPath(t) { return /databases/$(database)/documents/tickets/$(t); }
+    // من يقدر يشوف الطلب: الموارد البشرية كل شي، المدير غير السري، الموظف طلباته
+    function canRead(d) {
+      return isHR() || (isManager() && d.confidential == false) || (signedIn() && d.uid == request.auth.uid);
+    }
+
+    // ===== الموظفين =====
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email;
+      allow update: if isHR();
+    }
+
+    // ===== الصلاحيات (المفتاح = اسم المستخدم قبل @) =====
+    match /roles/{u} {
+      allow read: if signedIn() && (u == uname() || isStaff());
+      allow write: if isHR() && u != 'sbalsulami'
+        && (request.resource == null || request.resource.data.role in ['hr', 'manager']);
+    }
+
+    // ===== الإعدادات =====
+    match /settings/{id} {
+      allow read: if signedIn();
+      allow write: if isHR();
+    }
+
+    // ===== عداد أرقام الطلبات =====
+    match /counters/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.seq == 1;
+      allow update: if signedIn() && request.resource.data.seq == resource.data.seq + 1;
+    }
+
+    // ===== الطلبات =====
+    match /tickets/{t} {
+      allow read: if canRead(resource.data);
+
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status in ['new', 'pending_approval']
+        && request.resource.data.confidential is bool
+        && (request.resource.data.approval == null || request.resource.data.approval.state == 'pending');
+
+      // الموارد البشرية: تعديل كامل، إلا الاعتماد يبقى للمدير، وما تنفذ طلب قبل اعتماده
+      allow update: if isHR()
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.approval == resource.data.approval
+        && (resource.data.approval == null || resource.data.approval.state != 'pending'
+            || !(request.resource.data.status in ['in_progress', 'done']));
+
+      // مدير الفرع: يعلّق على الطلبات غير السرية، وقرار الاعتماد على الطلبات اللي تحتاجه
+      allow update: if isManager()
+        && resource.data.confidential == false
+        && (changedOnly(['updatedAt', 'lastActor'])
+            || (resource.data.approval != null && changedOnly(['approval', 'status', 'updatedAt', 'lastActor'])));
+
+      // الموظف: يرد على طلبه، ويرجع الطلب للمراجعة إذا كان بانتظاره
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && changedOnly(['updatedAt', 'lastActor', 'status'])
+        && (request.resource.data.status == resource.data.status
+            || (resource.data.status == 'waiting_employee' && request.resource.data.status == 'review'));
+
+      allow delete: if isHR();
+
+      // سجل الطلب (ردود، ملاحظات داخلية، تغيير حالة، اعتماد)
+      match /updates/{u} {
+        allow read: if canRead(get(tPath(t)).data) && (isStaff() || resource.data.internal == false);
+        allow create: if canRead(getAfter(tPath(t)).data)
+          && request.resource.data.by.uid == request.auth.uid
+          && (
+            isHR()
+            || (isManager() && request.resource.data.kind in ['created', 'comment', 'note', 'approval'])
+            || (request.resource.data.kind in ['created', 'comment']
+                && request.resource.data.internal == false
+                && request.resource.data.by.role == 'employee')
+          );
+      }
+
+      // المرفقات (Base64 مقسمة على أجزاء)
+      match /files/{f} {
+        allow read: if canRead(get(tPath(t)).data) && (isStaff() || resource.data.internal == false);
+        allow create: if canRead(getAfter(tPath(t)).data)
+          && request.resource.data.uid == request.auth.uid
+          && (isStaff() || request.resource.data.internal == false);
+        allow delete: if isHR();
+
+        match /chunks/{c} {
+          allow read: if canRead(get(tPath(t)).data)
+            && (isStaff() || get(/databases/$(database)/documents/tickets/$(t)/files/$(f)).data.internal == false);
+          allow create: if canRead(getAfter(tPath(t)).data)
+            && getAfter(/databases/$(database)/documents/tickets/$(t)/files/$(f)).data.uid == request.auth.uid;
+          allow delete: if isHR();
+        }
+      }
+    }
+  }
+}
