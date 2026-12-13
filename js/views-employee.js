@@ -3,6 +3,7 @@ import { t, tl, getLang, setLang } from "./i18n.js";
 import { $, $$, esc, icon, loading, empty, toast, fileSize, avatar } from "./ui.js";
 import { getTypes, typeDef, isOpen, ticketRow } from "./shared.js";
 import { prepareFiles } from "./files.js";
+import { canInstall, isStandalone, onInstallChange } from "./install.js";
 
 const firstName = (n = "") => String(n).trim().split(/\s+/)[0] || "";
 const greet = () => (new Date().getHours() < 12 ? t("greet.morning") : t("greet.evening"));
@@ -210,10 +211,17 @@ export async function profile(root, ctx) {
           <span class="label">${esc(t("profile.lang"))}</span>
           <div class="seg" id="lang"><button data-l="ar" class="${getLang() === "ar" ? "on" : ""}">العربية</button><button data-l="en" class="${getLang() === "en" ? "on" : ""}">English</button></div>
         </div></section>
+        ${isStandalone() ? `<section class="panel"><div class="panel-body"><div class="approval-state ok">${icon("check-circle")}${esc(t("pwa.installed"))}</div></div></section>`
+          : `<section class="panel" data-act-wrap hidden><div class="panel-body" style="display:grid;gap:12px">
+              <span class="label">${esc(t("pwa.title"))}</span><p class="muted small">${esc(t("pwa.lead"))}</p>
+              <button class="btn btn-primary" data-act="install">${icon("download")}${esc(t("pwa.install"))}</button>
+            </div></section>`}
         ${links.length ? `<section class="panel clip"><ul class="tlist">${links.map(([r, ic, l]) => `<li><a class="trow" href="#/${r}"><div class="t1">${icon(ic)}<strong>${esc(t(l))}</strong></div>${icon("chevron")}</a></li>`).join("")}</ul></section>` : ""}
         <button class="btn btn-ghost btn-block" id="so">${icon("logout")}${esc(t("nav.signout"))}</button>
       </div>
     </div>`;
+  const wrap = $("[data-act-wrap]", root);
+  if (wrap) { const sync = () => { wrap.hidden = !canInstall(); }; sync(); onInstallChange(sync); }
   $$("#lang button").forEach((b) => b.addEventListener("click", () => { setLang(b.dataset.l); location.reload(); }));
   $("#so").addEventListener("click", () => store.signOut());
   $("#pf").addEventListener("submit", async (e) => {

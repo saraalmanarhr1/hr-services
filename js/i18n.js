@@ -112,6 +112,10 @@ const DICT = {
     "file.tooBig": "الملف {name} أكبر من {mb} ميجا", "file.tooMany": "الحد الأقصى {n} ملفات", "file.badType": "نوع الملف {name} غير مدعوم",
     "time.now": "الآن", "time.min": "قبل {n} د", "time.hour": "قبل {n} س", "time.day": "قبل {n} يوم", "time.yesterday": "أمس",
     "demo.banner": "عرض تجريبي ببيانات وهمية، التغييرات لا تُحفظ.", "demo.as": "عرض كـ",
+    "pwa.install": "تثبيت التطبيق", "pwa.installPhone": "ثبّت التطبيق على جوالك", "pwa.title": "تثبيت التطبيق على الجوال",
+    "pwa.lead": "ثبّت النظام كتطبيق على جوالك أو جهازك، ويفتح من الشاشة الرئيسية مثل أي تطبيق.",
+    "pwa.ios1": "اضغط زر المشاركة أسفل Safari", "pwa.ios2": "اختر", "pwa.ios2b": "إضافة إلى الشاشة الرئيسية", "pwa.ios3": "اضغط \"إضافة\" وبيظهر التطبيق في جوالك",
+    "pwa.installed": "التطبيق مثبّت على هذا الجهاز",
   },
   en: {
     "app.name": "Employee Services",
@@ -226,6 +230,10 @@ const DICT = {
     "file.tooBig": "{name} is larger than {mb} MB", "file.tooMany": "Maximum {n} files", "file.badType": "{name} isn't a supported file type",
     "time.now": "just now", "time.min": "{n}m ago", "time.hour": "{n}h ago", "time.day": "{n}d ago", "time.yesterday": "yesterday",
     "demo.banner": "Demo with sample data. Changes aren't saved.", "demo.as": "View as",
+    "pwa.install": "Install app", "pwa.installPhone": "Install the app on your phone", "pwa.title": "Install on your phone",
+    "pwa.lead": "Install the portal as an app on your phone or computer and open it from the home screen.",
+    "pwa.ios1": "Tap the Share button in Safari", "pwa.ios2": "Choose", "pwa.ios2b": "Add to Home Screen", "pwa.ios3": "Tap \"Add\" and the app appears on your phone",
+    "pwa.installed": "The app is installed on this device",
   },
 };
 

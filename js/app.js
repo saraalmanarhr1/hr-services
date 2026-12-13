@@ -4,8 +4,15 @@ import * as EV from "./views-employee.js";
 import * as TV from "./views-ticket.js";
 import * as AV from "./views-admin.js";
 import { getTypes } from "./shared.js";
+import { install, canInstall, onInstallChange, registerSW } from "./install.js";
 
 applyLang();
+registerSW();
+
+// أزرار "تثبيت التطبيق" تظهر فقط إذا الجهاز يدعم التثبيت والتطبيق مو مثبت
+const refreshInstall = () => $$("[data-act=install]").forEach((b) => { b.hidden = !canInstall(); });
+onInstallChange(refreshInstall);
+document.addEventListener("click", (e) => { if (e.target.closest("[data-act=install]")) install(); });
 
 const qs = new URLSearchParams(location.search);
 const demoRole = qs.has("demo") ? qs.get("demo") || "hr" : null;
@@ -90,6 +97,7 @@ function renderShell() {
       </nav>
       <div class="sb-foot">
         <div class="sb-user">${avatar(me.name, me.photo)}<div class="who"><strong>${esc(me.name)}</strong><small>${esc(t("role." + me.role))}</small></div></div>
+        <button class="sb-btn" data-act="install" hidden>${icon("phone")}<span>${esc(t("pwa.install"))}</span></button>
         <button class="sb-btn" data-act="lang">${icon("globe")}<span>${esc(t("common.lang"))}</span></button>
         <button class="sb-btn" data-act="signout">${icon("logout")}<span>${esc(t("nav.signout"))}</span></button>
       </div>
@@ -98,6 +106,7 @@ function renderShell() {
       <header class="topbar">
         <img src="assets/logo-mark.png" alt="${esc(t("app.company"))}">
         <div class="r">
+          <button class="btn btn-soft btn-sm" data-act="install" hidden>${icon("download")}${esc(t("pwa.install"))}</button>
           <button class="btn-icon" data-act="lang" aria-label="${esc(t("common.lang"))}">${icon("globe")}</button>
           <a href="#/profile" aria-label="${esc(t("nav.profile"))}">${avatar(me.name, me.photo, "sm")}</a>
         </div>
@@ -109,6 +118,7 @@ function renderShell() {
 
   $$("[data-act=lang]").forEach((b) => b.addEventListener("click", () => { setLang(getLang() === "ar" ? "en" : "ar"); renderShell(); route(); }));
   $$("[data-act=signout]").forEach((b) => b.addEventListener("click", () => store.signOut()));
+  refreshInstall();
   if (store.isStaff()) ctx.tickets().catch(() => {});
   // تحميل أنواع الطلبات المضافة (بالتوازي مع الطلبات)
   ctx.typesReady = getTypes(store).catch(() => {});
@@ -170,7 +180,10 @@ function renderLogin(err) {
         ${msg ? `<div class="login-err" role="alert">${esc(msg)}</div>` : ""}
         <button class="btn btn-google btn-block" id="signin">${GOOGLE}<span>${esc(t("login.btn"))}</span></button>
         <p class="small muted">${esc(t("login.hint"))} <bdi dir="ltr">@as.sch.sa</bdi></p>
-        <button class="lang-link" id="lang">${icon("globe")}${esc(t("common.lang"))}</button>
+        <div class="login-links">
+          <button class="lang-link" data-act="install" hidden>${icon("phone")}${esc(t("pwa.installPhone"))}</button>
+          <button class="lang-link" id="lang">${icon("globe")}${esc(t("common.lang"))}</button>
+        </div>
       </div>
     </section>
   </div>`;
@@ -180,6 +193,7 @@ function renderLogin(err) {
     b.disabled = false;
   });
   $("#lang").addEventListener("click", () => { setLang(getLang() === "ar" ? "en" : "ar"); renderLogin(); });
+  refreshInstall();
 }
 
 window.addEventListener("hashchange", route);
