@@ -8,18 +8,27 @@ applyLang();
 
 const qs = new URLSearchParams(location.search);
 const demoRole = qs.has("demo") ? qs.get("demo") || "hr" : null;
-const store = demoRole ? (await import("./demo-store.js")).create(demoRole) : (await import("./store.js")).create();
+// نبدأ تحميل Firebase فوراً، وما ننتظره عشان نعرض صفحة الدخول
+const storeP = demoRole
+  ? import("./demo-store.js").then((m) => m.create(demoRole))
+  : import("./store.js").then((m) => m.create());
+let store = null;
+let hadSession = false;
+try { hadSession = !demoRole && !!localStorage.getItem("hr.session"); } catch (e) {}
 
-// كاش بسيط لقائمة الطلبات لتقليل القراءات
-let cache = null;
+// كاش بسيط لقائمة الطلبات لتقليل القراءات (ومنع تكرار نفس الطلب)
+let cache = null, inflight = null;
 const ctx = {
-  store,
-  async tickets(force = false) {
-    if (!force && cache && Date.now() - cache.at < 20000) return cache.data;
-    const data = await store.listTickets();
-    cache = { at: Date.now(), data };
-    updateBadges(data);
-    return data;
+  store: null,
+  tickets(force = false) {
+    if (!force && cache && Date.now() - cache.at < 20000) return Promise.resolve(cache.data);
+    if (inflight) return inflight;
+    inflight = store.listTickets().then((data) => {
+      cache = { at: Date.now(), data };
+      updateBadges(data);
+      return data;
+    }).finally(() => { inflight = null; });
+    return inflight;
   },
   invalidate() { cache = null; },
   go(path) { location.hash = path; },
@@ -164,15 +173,27 @@ function renderLogin(err) {
   </div>`;
   $("#signin").addEventListener("click", async (e) => {
     const b = e.currentTarget; b.disabled = true;
-    try { await store.signIn(); } catch (er) { renderLogin(er); return; }
+    try { await (await storeP).signIn(); } catch (er) { renderLogin(er); return; }
     b.disabled = false;
   });
   $("#lang").addEventListener("click", () => { setLang(getLang() === "ar" ? "en" : "ar"); renderLogin(); });
 }
 
 window.addEventListener("hashchange", route);
+
+// إذا ما فيه جلسة محفوظة نعرض صفحة الدخول مباشرة بدون انتظار Firebase
+let screen = null;
+if (!demoRole && !hadSession) { renderLogin(); screen = "login"; }
+
+store = await storeP;
+ctx.store = store;
 store.onAuth((s, err) => {
-  if (!s) return renderLogin(err);
+  if (!s) {
+    if (screen !== "login" || err) renderLogin(err);
+    screen = "login";
+    return;
+  }
+  screen = "shell";
   renderShell();
   route();
 });

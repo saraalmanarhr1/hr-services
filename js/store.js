@@ -37,32 +37,45 @@ export function create() {
       await fbSignOut(auth);
       const e = new Error("bad-domain"); e.code = "bad-domain"; throw e;
     }
-    let role = "employee";
-    if (username === APP.ownerUsername) role = "hr";
-    else {
-      const r = await getDoc(doc(db, "roles", username));
-      if (r.exists()) role = r.data().role || "employee";
-    }
+    const isOwner = username === APP.ownerUsername;
     const uref = doc(db, "users", u.uid);
-    const snap = await getDoc(uref);
+    // قراءة الصلاحية والملف الشخصي بالتوازي بدل واحدة بعد الثانية
+    const [r, snap] = await Promise.all([
+      isOwner ? Promise.resolve(null) : getDoc(doc(db, "roles", username)),
+      getDoc(uref),
+    ]);
+    const role = isOwner ? "hr" : (r && r.exists() ? r.data().role || "employee" : "employee");
     const base = {
       uid: u.uid, email: u.email, username, name: u.displayName || username, photo: u.photoURL || "",
       notifyEmail: `${username}@${APP.notifyDomain}`, lastLogin: serverTimestamp(),
     };
     if (!snap.exists()) base.createdAt = serverTimestamp();
-    await setDoc(uref, base, { merge: true });
-    const profile = { ...(snap.exists() ? snap.data() : {}), ...base, lastLogin: Date.now() };
+    // الكتابة بالخلفية: ما ننتظرها عشان الصفحة تفتح أسرع
+    setDoc(uref, base, { merge: true }).catch((e) => console.warn("profile save", e));
+    const d = snap.exists() ? snap.data() : {};
+    const profile = { jobTitle: d.jobTitle || "", department: d.department || "", phone: d.phone || "", empNo: d.empNo || "" };
 
-    if (username === APP.ownerUsername) {
-      for (const [uname, r] of Object.entries(APP.seedRoles || {})) {
-        try {
-          const ref = doc(db, "roles", uname);
-          if (!(await getDoc(ref)).exists()) await setDoc(ref, { username: uname, role: r, by: username, at: serverTimestamp() });
-        } catch (e) { console.warn("seed role", e); }
-      }
-    }
-    return { uid: u.uid, email: u.email, username, name: profile.name, photo: profile.photo, role, profile };
+    if (isOwner) seedRoles(username);
+    return { uid: u.uid, email: u.email, username, name: base.name, photo: base.photo, role, profile };
   }
+
+  // إنشاء صلاحية المدير مرة وحدة فقط (بالخلفية)
+  async function seedRoles(owner) {
+    try { if (localStorage.getItem("hr.seeded")) return; } catch (e) {}
+    try {
+      await Promise.all(Object.entries(APP.seedRoles || {}).map(async ([uname, r]) => {
+        const ref = doc(db, "roles", uname);
+        if (!(await getDoc(ref)).exists()) await setDoc(ref, { username: uname, role: r, by: owner, at: serverTimestamp() });
+      }));
+      localStorage.setItem("hr.seeded", "1");
+    } catch (e) { console.warn("seed role", e); }
+  }
+
+  // حفظ الجلسة في المتصفح: الزيارة الجاية تفتح مباشرة بدون انتظار قاعدة البيانات
+  const SKEY = "hr.session";
+  const readCache = () => { try { return JSON.parse(localStorage.getItem(SKEY) || "null"); } catch (e) { return null; } };
+  const writeCache = (s) => { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch (e) {} };
+  const clearCache = () => { try { localStorage.removeItem(SKEY); } catch (e) {} };
 
   async function notify(event, ticketId, updateId = "") {
     try {
@@ -99,10 +112,23 @@ export function create() {
 
     onAuth(cb) {
       getRedirectResult(auth).catch((e) => cb(null, e));
+      let cached = readCache();
       onAuthStateChanged(auth, async (u) => {
-        if (!u) { session = null; return cb(null); }
-        try { session = await buildSession(u); cb(session); }
-        catch (e) { session = null; try { await fbSignOut(auth); } catch (_) {} cb(null, e); }
+        if (!u) { session = null; clearCache(); return cb(null); }
+        // جلسة محفوظة لنفس المستخدم: نفتح فوراً ونتحقق بالخلفية
+        if (cached && cached.uid === u.uid) {
+          const prev = cached; cached = null;
+          session = prev; cb(session);
+          buildSession(u).then((s) => {
+            session = { ...s, profile: { ...s.profile } };
+            writeCache(session);
+            if (s.role !== prev.role) cb(session);
+          }).catch(async (e) => { session = null; clearCache(); try { await fbSignOut(auth); } catch (_) {} cb(null, e); });
+          return;
+        }
+        cached = null;
+        try { session = await buildSession(u); writeCache(session); cb(session); }
+        catch (e) { session = null; clearCache(); try { await fbSignOut(auth); } catch (_) {} cb(null, e); }
       });
     },
     async signIn() {
@@ -117,7 +143,7 @@ export function create() {
         throw e;
       }
     },
-    signOut() { return fbSignOut(auth); },
+    signOut() { clearCache(); return fbSignOut(auth); },
 
     async settings(force = false) {
       if (settingsCache && !force) return settingsCache;
@@ -254,6 +280,7 @@ export function create() {
       const clean = { jobTitle: data.jobTitle || "", department: data.department || "", phone: data.phone || "", empNo: data.empNo || "" };
       await updateDoc(doc(db, "users", session.uid), clean);
       session.profile = { ...session.profile, ...clean };
+      writeCache(session);
     },
   };
   return api;
