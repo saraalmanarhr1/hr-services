@@ -47,6 +47,13 @@ export const REQUEST_TYPES = [
     { key: "field", type: "select", options: ["phone", "address", "iban", "marital", "qualification", "other"], req: true },
     { key: "newValue", type: "text", req: true },
   ]},
+  { key: "pay_contract", icon: "note", fields: [
+    { key: "payTopic", type: "select", options: ["salary", "allowances", "deductions", "contract", "renewal", "other"], req: true },
+  ]},
+  { key: "attendance", icon: "clock", fields: [
+    { key: "attTopic", type: "select", options: ["late", "absence", "early_leave", "missed_punch", "device", "other"], req: true },
+    { key: "attDate", type: "date", req: true },
+  ]},
   { key: "inquiry", icon: "help", fields: [] },
   { key: "complaint", icon: "alert", confidential: true, fields: [
     { key: "category", type: "select", options: ["work", "payroll", "facility", "other"], req: true },

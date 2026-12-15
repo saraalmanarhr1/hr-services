@@ -17,6 +17,7 @@ const CONFIG = {
 
 const TYPES = {
   salary_cert: 'تعريف بالراتب', advance: 'طلب سلفة', attestation: 'طلب تصديق', data_update: 'تحديث بيانات',
+  pay_contract: 'استفسار عن الرواتب والعقود', attendance: 'الحضور والانصراف',
   inquiry: 'استفسار عام', complaint: 'مشكلة أو شكوى', other: 'طلب آخر',
 };
 const STATUS = {
